@@ -1,6 +1,20 @@
 # OSX
 #
 .DS_Store
+Thumbs.db
+
+# Local environment and emulator output
+.env
+.env.*
+!.env.example
+.fieldlog-emulator.out
+.fieldlog-emulator.err
+
+# Local copies of the visit database and SQLite sidecar files
+fieldlog.sqlite
+fieldlog.sqlite-wal
+fieldlog.sqlite-shm
+fieldlog.sqlite-journal
 
 # Xcode
 #
@@ -33,6 +47,9 @@ local.properties
 .cxx/
 *.keystore
 !debug.keystore
+*.jks
+*.apk
+*.aab
 .kotlin/
 
 # node.js

@@ -1,0 +1,16 @@
+export const colors = {
+  ink: '#142F30',
+  teal: '#006858',
+  muted: '#536966',
+  border: '#CCDBD6',
+  placeholder: '#677875',
+  page: '#F4F7F4',
+  white: '#FFFFFF',
+  summaryText: '#ADEDD6',
+  cardBorder: '#DFE8E4',
+  pending: '#854609',
+  pendingBackground: '#FFEDCC',
+  successBackground: '#D5F5E8',
+  paper: '#C8EFE0',
+  error: '#9F3118',
+} as const;

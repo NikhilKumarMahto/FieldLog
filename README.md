@@ -1,113 +1,87 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# FieldLog
 
-# Getting Started
+FieldLog is built with React Native and currently targets Android. Field agents can log shop visits even when they have no signal.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+A visit is saved once SQLite commits the write. **Pending** means the visit is on the phone. **Synced** means the local stub has accepted it. The stub stores a separate copy on the same device, so it provides no off-device backup.
 
-## Step 1: Start Metro
+## Android screenshots
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+| Today’s visits while offline | Log a visit |
+| :---: | :---: |
+| <img src="docs/screenshots/today-visits.png" width="300" alt="Offline visit list with one synced visit and one pending visit" /> | <img src="docs/screenshots/log-visit.png" width="300" alt="Visit form with a shop name, four outcome choices and an optional note" /> |
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+## Set up and run on Android
+
+### 1. Prepare the development environment
+
+Install Git, Node.js 22.13 or later in the 22.x series (with npm), JDK 17 and Android Studio. The repository includes the Gradle wrapper.
+
+In Android Studio, open **Tools → SDK Manager**. Enable **Show Package Details** to select the versions used by this project.
+
+| Tab | Packages |
+| --- | --- |
+| SDK Platforms | Android SDK Platform 37 |
+| SDK Tools | Android SDK Build-Tools 37.0.0, Android SDK Platform-Tools, Android SDK Command-line Tools |
+| SDK Tools | NDK (Side by side) 28.2.13676358 and CMake 3.22.1 |
+| SDK Tools | Android Emulator if you plan to use a virtual device |
+
+Set `JAVA_HOME` to your JDK folder and `ANDROID_HOME` to the Android SDK Location shown in SDK Manager. Add the SDK’s `platform-tools` and `emulator` folders to your `PATH`. On Windows, the SDK usually lives under `%LOCALAPPDATA%\Android\Sdk`. Open a new terminal after changing environment variables.
+
+### 2. Install the project
+
+Clone the repository and install the dependencies. If you already have the project open, run just `npm ci` from the folder containing `package.json`.
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+git clone https://github.com/NikhilKumarMahto/FieldLog.git
+cd FieldLog
+npm ci
 ```
 
-## Step 2: Build and run your app
+Keep your development computer online for the first build so npm and Gradle can download dependencies. SQLite and the sync stub run inside the app. No API keys or backend setup are required.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+### 3. Start a device
 
-### Android
+In Android Studio, open **Tools → Device Manager**, create a virtual phone with an Android 15 (API 35) system image and start it. Alternatively, connect an Android phone with USB debugging enabled and accept the debugging prompt.
+
+Wait for the home screen, then run `adb devices`. Your emulator or phone should appear with the status `device`.
+
+### 4. Launch FieldLog
+
+From the project root, run this command for each development session.
 
 ```sh
-# Using npm
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
+The command starts Metro, builds the debug app and opens **Today’s visits**. Keep Metro running while using the debug app.
 
-New apps use Swift Package Manager (SPM) for iOS dependencies. `init` sets this up for you, so you do not need CocoaPods or `pod install`.
+If another project occupies port 8081, use `npm run android -- --port 8082`. If installation fails with `Can't find service: package`, wait for Android to finish booting. Run `adb shell service check package` and retry once it reports `Service package: found`.
 
-```sh
-# Using npm
-npm run ios
+## Check the offline flow
 
-# OR using Yarn
-yarn ios
-```
+1. Open the app, turn off Wi-Fi and cellular data on the emulator and wait for **Offline**. Keep the host connection to Metro available.
+2. Log a shop name and outcome. The note is optional. Confirm the visit appears as **Pending**.
+3. Force-stop FieldLog and reopen it while offline. Confirm the visit is still listed.
+4. Restore connectivity with FieldLog open. Confirm the status changes to **Synced**.
+5. While online, log a shop named exactly **Retry Demo**. The stub rejects the first attempt for that visit. It should stay pending for about five seconds, then sync automatically.
 
-When you add or remove a native library, the next iOS build picks up the change. To refresh the Swift Package Manager setup by hand, run:
+## Automated tests
 
-```sh
-npx react-native spm update
-```
+Run `npm test -- --runInBand` from the project root. No emulator is needed.
 
-If `init` printed a warning that the Swift Package Manager setup failed, run this command in the project folder, then try again:
+- [Jest unit tests](__tests__/sync.test.ts) check reconnects, overlapping requests, retry delays across worker restarts, the one-minute backoff cap and queue progress after a failure.
+- [React Native Testing Library tests](__tests__/visits.test.tsx) exercise both screens, validation and recovery from a failed local write. The offline flow saves a visit, reconnects, checks that the first failed send leaves it pending, then advances the clock and verifies the synced badge.
 
-```sh
-npx react-native spm add --deintegrate
-```
+The component tests use the app’s provider, sync worker and local stub with an in-memory store, simulated connectivity and a navigation stand-in. The device steps above cover native SQLite persistence across app restarts.
 
-#### Using CocoaPods instead
 
-To create a new app with CocoaPods, add `--skip-spm` to the `init` command:
+- [Sync](src/sync.ts) processes pending rows across all dates, one at a time. Failed attempts persist a retry time with exponential delays from 5 to 60 seconds. Other ready visits can proceed. The stub accepts each visit ID once, so a crash between acceptance and acknowledgement is safe to retry.
+- [Navigation](src/navigation/RootNavigator.tsx) connects the visit list and form through a typed native stack. Both screens share a [visit provider](src/providers/VisitsProvider.tsx).
+- [Visit lifecycle](src/hooks/useVisitLog.ts) wakes sync on save, launch, reconnect and foregrounding. The worker pauses when the app leaves the foreground. The form keeps entries on a failed local write and guards against double submission.
 
-```sh
-npx @react-native-community/cli@latest init MyApp --skip-spm
-```
+## What I’d do next
 
-To switch an existing app from Swift Package Manager to CocoaPods, run:
+I’d replace the local stub with an authenticated service so agents can recover synced visits if a phone is lost. The service would use the existing visit ID to prevent duplicates and acknowledge a visit only after storing it durably. I’d test this by dropping the connection after the server saves a visit but before the phone receives the acknowledgement, then checking that the retry leaves exactly one copy on the server.
+## Design
 
-```sh
-npx react-native spm deinit
-bundle install
-cd ios && bundle exec pod install
-```
-
-With CocoaPods, run `bundle exec pod install` again each time you update your native dependencies. For more information, see the [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+- [Storage](src/visits.ts) uses a single insert for both the visit and its initial pending state. A nullable acknowledgement time identifies pending rows. Today's list uses local midnight boundaries and shows the newest visits first.
